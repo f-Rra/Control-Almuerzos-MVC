@@ -103,7 +103,7 @@ El porqué de cada una, y cómo se configura, está en [`docs/decisiones-tecnica
 
 ## Tests y CI
 
-83 tests de xUnit: reglas de negocio sobre una base SQLite en memoria, y tests de integración que levantan la aplicación entera (protección CSRF, permisos por rol, API de lectores y Swagger). Corren en cada push con GitHub Actions.
+86 tests de xUnit: reglas de negocio sobre una base SQLite en memoria, y tests de integración que levantan la aplicación entera (protección CSRF, permisos por rol, API de lectores y Swagger). Corren en cada push con GitHub Actions.
 
 ## Autor
 

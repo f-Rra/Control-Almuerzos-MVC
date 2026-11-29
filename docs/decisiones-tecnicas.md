@@ -40,7 +40,7 @@ La tabla de registros tiene un trigger en SQL Server, y EF Core lo sabe (`HasTri
 
 ## Tests
 
-83 tests de xUnit en `SCA-MVC.Tests`:
+86 tests de xUnit en `SCA-MVC.Tests`:
 
 - **Lógica de negocio** sobre una base SQLite en memoria, nueva para cada test. SQLite cumple los índices únicos y las claves foráneas, así que las reglas se prueban contra una base de verdad y no contra una simulación.
 - **Integración**: levantan la aplicación entera y le mandan pedidos HTTP. Cubren la protección CSRF, los permisos por rol, la API de lectores y su documentación Swagger.
