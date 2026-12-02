@@ -40,13 +40,18 @@ La tabla de registros tiene un trigger en SQL Server, y EF Core lo sabe (`HasTri
 
 ## Tests
 
-86 tests de xUnit en `SCA-MVC.Tests`:
+93 tests de xUnit en `SCA-MVC.Tests`:
 
 - **Lógica de negocio** sobre una base SQLite en memoria, nueva para cada test. SQLite cumple los índices únicos y las claves foráneas, así que las reglas se prueban contra una base de verdad y no contra una simulación.
 - **Integración**: levantan la aplicación entera y le mandan pedidos HTTP. Cubren la protección CSRF, los permisos por rol, la API de lectores y su documentación Swagger.
+- **SQL Server de verdad.** SQLite no tiene los triggers de SQL Server ni resuelve dos pedidos simultáneos igual, así que cuatro tests corren contra un SQL Server real, con una base nueva por test: las migraciones aplican desde cero, el `INSERT` directo funciona con un trigger activo, el índice único filtrado deja pasar a los invitados y diez lecturas simultáneas de la misma credencial registran una sola vez. Se activan con la variable `SCA_TEST_SQLSERVER`; sin ella se saltean.
 - **Un reloj falso** para simular horarios, por ejemplo las 23:30 de Argentina cuando en UTC ya es el día siguiente.
 
-El [CI](../.github/workflows/ci.yml) compila y corre todo en cada push y en cada pull request.
+El [CI](../.github/workflows/ci.yml) compila y corre todo en cada push y en cada pull request, con un SQL Server 2022 levantado para los tests que lo necesitan.
+
+## Un tope de pedidos por lector
+
+La API limita cada lector a 120 pedidos por minuto (`AddRateLimiter`, ventana fija, una por lector). La clave de un lector no se puede adivinar, pero un lector descompuesto que repita la lectura sin parar, o uno con la clave filtrada, podría llenar la cola del servidor y dejar a los demás sin respuesta. Al pasarse, el lector recibe un `429` con `Retry-After`. Los pedidos con una clave inválida ya se rechazan con `401` antes de llegar al límite; cuestan una búsqueda por índice, no más.
 
 ## Estructura del proyecto
 

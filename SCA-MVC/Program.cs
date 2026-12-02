@@ -73,6 +73,9 @@ builder.Services.AddScoped<IReporteNegocio, ReporteNegocio>();
 builder.Services.AddScoped<IEstadisticasNegocio, EstadisticasNegocio>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 
+// Tope de pedidos por minuto para cada lector de la API (ver LimiteDeLaApi)
+builder.Services.AddRateLimiter(LimiteDeLaApi.Configurar);
+
 // El reloj de la aplicación: siempre da la hora de Argentina, esté donde esté el servidor
 builder.Services.AddSingleton<TimeProvider, RelojArgentina>();
 
@@ -157,6 +160,9 @@ app.UseDocumentacionApi();
 // UseAuthentication debe ir ANTES de UseAuthorization
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Después de la autorización: el límite es por lector, y el lector se identifica ahí
+app.UseRateLimiter();
 
 app.MapStaticAssets();
 

@@ -20,6 +20,23 @@ jobs:
     name: Compilar y correr los tests
     runs-on: ubuntu-latest
 
+    # Un SQL Server para los tests que necesitan la base de producción (SqlServerRealTests): cada
+    # test crea la suya y la borra. La clave es de este contenedor descartable, no de nada real.
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "ClaveDeCI-1234"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P ClaveDeCI-1234 -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 20s
+
     steps:
       - name: Bajar el código
         uses: actions/checkout@v4
@@ -37,3 +54,5 @@ jobs:
 
       - name: Correr los tests
         run: dotnet test SCA-MVC/SCA-MVC.sln --no-build --configuration Release --verbosity normal
+        env:
+          SCA_TEST_SQLSERVER: Server=localhost,1433;User Id=sa;Password=ClaveDeCI-1234;TrustServerCertificate=true

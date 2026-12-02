@@ -259,4 +259,54 @@ public class ApiRegistrosTests
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         Assert.Equal(0, await ContarRegistrosAsync(app));
     }
+
+    // ───────────── 429: demasiados pedidos ─────────────
+
+    [Fact]
+    public async Task UnLectorQueSePasaDelTope_RecibeUn429ConElFormatoDeErrores()
+    {
+        using var app = new AppFactory { PedidosPorMinuto = 3 };
+        var (cliente, _) = await ClienteDeLectorAsync(app);
+        await IniciarServicioAsync(app);
+
+        // Los tres primeros pasan (aunque no registren: lo que se cuenta es el pedido)
+        for (var i = 0; i < 3; i++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await LeerAsync(cliente, "NO-EXISTE")).StatusCode);
+
+        var cuarta = await LeerAsync(cliente, "RF001");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, cuarta.StatusCode);
+        Assert.Equal("60", cuarta.Headers.GetValues("Retry-After").Single());
+        var problema = await cuarta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Demasiados pedidos", problema.GetProperty("title").GetString());
+        Assert.Equal(0, await ContarRegistrosAsync(app));
+    }
+
+    [Fact]
+    public async Task ElTopeEsDeCadaLector_UnoQueSePasaNoTrabaAOtro()
+    {
+        using var app = new AppFactory { PedidosPorMinuto = 2 };
+        var (ruidoso, _) = await ClienteDeLectorAsync(app);
+        var (tranquilo, _) = await ClienteDeLectorAsync(app);
+        await IniciarServicioAsync(app);
+
+        for (var i = 0; i < 5; i++)
+            await LeerAsync(ruidoso, "NO-EXISTE");
+
+        var respuesta = await LeerAsync(tranquilo, "RF001");
+
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConElTopeDeLaAplicacion_UnaRafagaNormalDeCredencialesPasaSinProblemas()
+    {
+        // El tope real es de 120 por minuto: una fila de gente pasando la credencial no lo roza
+        using var app = new AppFactory();
+        var (cliente, _) = await ClienteDeLectorAsync(app);
+        await IniciarServicioAsync(app);
+
+        for (var i = 0; i < 30; i++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await LeerAsync(cliente, $"RF{i + 1:000}")).StatusCode);
+    }
 }

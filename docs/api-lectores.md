@@ -29,6 +29,9 @@ curl -X POST http://localhost:5080/api/registros \
 | `404` | Ninguna persona tiene esa credencial |
 | `409` | Esa persona ya estaba registrada en este servicio |
 | `422` | El empleado está inactivo, o no hay un servicio activo hoy en el lugar del lector |
+| `429` | El lector mandó más de 120 pedidos en un minuto (cabecera `Retry-After`) |
+
+El tope es **por lector**: uno que se pasa no le quita cupo a los otros. 120 por minuto son más de lo que pasa gente con una credencial; se puede cambiar con la configuración `Api:PedidosPorMinuto`.
 
 Los errores llevan el formato estándar `application/problem+json` (estado, título y detalle).
 

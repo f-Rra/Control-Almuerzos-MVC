@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SCA_MVC.Api;
 using SCA_MVC.Helpers;
 using SCA_MVC.Services;
@@ -16,6 +17,7 @@ namespace SCA_MVC.Controllers.Api
     [ApiController]
     [Route("api/registros")]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationHandler.Esquema)]
+    [EnableRateLimiting(LimiteDeLaApi.Politica)]
     public class RegistrosApiController : ControllerBase
     {
         private readonly IEmpleadoNegocio _empleados;
@@ -42,6 +44,7 @@ namespace SCA_MVC.Controllers.Api
         /// <response code="404">Ninguna persona tiene esa credencial.</response>
         /// <response code="409">Esa persona ya está registrada en este servicio.</response>
         /// <response code="422">Hay una credencial, pero no se puede registrar ahora: el empleado está inactivo o no hay servicio activo.</response>
+        /// <response code="429">Este lector mandó demasiados pedidos en un minuto.</response>
         [HttpPost]
         [ProducesResponseType(typeof(RegistroCreadoRespuesta), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -49,6 +52,7 @@ namespace SCA_MVC.Controllers.Api
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
         public async Task<IActionResult> Registrar([FromBody] RegistrarLecturaSolicitud solicitud)
         {
             var idLugar = int.Parse(User.FindFirstValue(ApiKeyAuthenticationHandler.ClaimLugar)!);

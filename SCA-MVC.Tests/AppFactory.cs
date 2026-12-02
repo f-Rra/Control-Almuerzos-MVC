@@ -28,6 +28,10 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     // La base vive mientras esta conexión esté abierta
     private readonly SqliteConnection _conexion = new("DataSource=:memory:");
 
+    // Cuántos pedidos por minuto acepta cada lector de la API. Se pone antes del primer pedido
+    // (la app se levanta con el primero). Sin valor, rige el de la aplicación real.
+    public int? PedidosPorMinuto { get; init; }
+
     public AppFactory()
     {
         _conexion.Open();
@@ -37,6 +41,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("DefaultAdmin:Email", AdminEmail);
         builder.UseSetting("DefaultAdmin:Password", AdminClave);
+        if (PedidosPorMinuto is { } tope)
+            builder.UseSetting("Api:PedidosPorMinuto", tope.ToString());
 
         builder.ConfigureServices(services =>
         {
