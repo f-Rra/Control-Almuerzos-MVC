@@ -95,7 +95,27 @@ namespace SCA_MVC.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            await _servicioNegocio.CrearServicioAsync(idLugar, proyeccion, invitados);
+            if (!InvitadosValidos(invitados))
+            {
+                TempData.MostrarAdvertencia(AvisoDeInvitados);
+                return RedirectToAction(nameof(Index));
+            }
+
+            if ((await _lugarNegocio.ListarAsync()).All(l => l.IdLugar != idLugar))
+            {
+                TempData.MostrarAdvertencia("Elegí un lugar válido.");
+                return RedirectToAction(nameof(Index));
+            }
+
+            try
+            {
+                await _servicioNegocio.CrearServicioAsync(idLugar, proyeccion, invitados);
+            }
+            catch (ServicioYaActivoException ex)
+            {
+                TempData.MostrarError(ex.Message);
+                return RedirectToAction(nameof(Index));
+            }
 
             TempData.MostrarExito("Servicio iniciado correctamente.");
             return RedirectToAction(nameof(Index));
@@ -106,11 +126,19 @@ namespace SCA_MVC.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Finalizar(int idServicio, int invitados, int duracionMinutos = 1)
         {
+            if (!InvitadosValidos(invitados))
+            {
+                TempData.MostrarAdvertencia(AvisoDeInvitados);
+                return RedirectToAction(nameof(Index));
+            }
+
             var totalComensales = await _registroNegocio.ContarAsync(idServicio);
 
-            await _servicioNegocio.FinalizarServicioAsync(idServicio, totalComensales, invitados, Math.Max(1, duracionMinutos));
+            if (await _servicioNegocio.FinalizarServicioAsync(idServicio, totalComensales, invitados, Math.Max(1, duracionMinutos)))
+                TempData.MostrarExito("Servicio finalizado correctamente.");
+            else
+                TempData.MostrarError("Ese servicio ya estaba finalizado.");
 
-            TempData.MostrarExito("Servicio finalizado correctamente.");
             return RedirectToAction(nameof(Index));
         }
 
@@ -154,7 +182,6 @@ namespace SCA_MVC.Controllers
             if (activo != null)
             {
                 int totalNormal = await _registroNegocio.ContarAsync(activo.IdServicio);
-                int totalGral = totalNormal + activo.TotalInvitados;
                 
                 // Calculamos duración aproximada en minutos. HoraInicio está en UTC, así que
                 // se resta contra la hora UTC de ahora; los servicios viejos que no la tienen
@@ -164,11 +191,22 @@ namespace SCA_MVC.Controllers
                     : (_reloj.Ahora() - activo.Fecha).TotalMinutes;
                 int duracion = (int)Math.Max(1, mnts);
 
-                await _servicioNegocio.FinalizarServicioAsync(activo.IdServicio, totalNormal, activo.TotalInvitados, duracion);
-                return Json(new { success = true });
+                var finalizado = await _servicioNegocio.FinalizarServicioAsync(activo.IdServicio, totalNormal, activo.TotalInvitados, duracion);
+                return Json(new { success = finalizado });
             }
             return Json(new { success = false });
         }
+
+        #endregion
+
+        // =====================================================================
+
+        #region Métodos Privados de Soporte
+
+        // El mismo tope que la proyección: más que eso es un error de tipeo
+        private const string AvisoDeInvitados = "Los invitados deben estar entre 0 y 1000.";
+
+        private static bool InvitadosValidos(int invitados) => invitados is >= 0 and <= 1000;
 
         #endregion
     }

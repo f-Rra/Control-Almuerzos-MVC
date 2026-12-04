@@ -22,10 +22,13 @@ namespace SCA_MVC.Data.Configurations
             builder.Property(s => s.TotalInvitados)
                 .HasDefaultValue(0);
 
-            // Check constraint: fecha no puede superar 2030 (evita errores de tipeo absurdos)
-            builder.ToTable(t => t.HasCheckConstraint(
-                "CK_Servicio_Fecha",
-                "[Fecha] <= '2030-01-01'"));
+            // Un solo servicio activo a la vez (activo = todavía sin duración). Para SQL Server
+            // todos los null son iguales en un índice único, así que el filtro deja entrar uno solo.
+            // La pantalla ya lo revisa antes; esto cubre a dos pedidos que llegan juntos.
+            builder.HasIndex(s => s.DuracionMinutos)
+                .IsUnique()
+                .HasFilter("[DuracionMinutos] IS NULL")
+                .HasDatabaseName("IX_Servicio_UnSoloActivo");
         }
     }
 }

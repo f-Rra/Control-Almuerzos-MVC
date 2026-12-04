@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using SCA_MVC.Models;
 using SCA_MVC.Services;
 
@@ -68,6 +70,60 @@ public class SqlServerRealTests
 
         await using var lectura = bd.Contexto();
         Assert.Equal(1, await lectura.Registros.CountAsync(r => r.IdServicio == idServicio));
+    }
+
+    [FactConSqlServer]
+    public async Task DiezIniciarAlMismoTiempo_CreanUnSoloServicioActivo()
+    {
+        await using var bd = await SqlServerReal.Crear();
+
+        var intentos = Enumerable.Range(0, 10).Select(async i =>
+        {
+            await using var contexto = bd.Contexto();
+            try
+            {
+                await new ServicioNegocio(contexto, RelojDePrueba.Cualquiera())
+                    .CrearServicioAsync(idLugar: 1 + i % 2, proyeccion: 50);
+                return true;
+            }
+            catch (ServicioYaActivoException)
+            {
+                return false;
+            }
+        });
+        var resultados = await Task.WhenAll(intentos);
+
+        Assert.Equal(1, resultados.Count(creado => creado));
+        await using var lectura = bd.Contexto();
+        Assert.Equal(1, await lectura.Servicios.CountAsync(s => s.DuracionMinutos == null));
+    }
+
+    [FactConSqlServer]
+    public async Task LaMigracion_SobreUnaBaseConDosServiciosAbiertos_CierraElViejoYSeAplica()
+    {
+        await using var bd = new BaseDescartable(SqlServerReal.Servidor!);
+        await using var contexto = bd.Contexto();
+        await contexto.GetService<IMigrator>().MigrateAsync("20261020212445_AgregarLectores");
+        await bd.EjecutarAsync(
+            "INSERT INTO Servicios (IdLugar, Fecha, TotalComensales, TotalInvitados) " +
+            "VALUES (1, '2026-03-09', 0, 0), (2, '2026-03-10', 0, 0)");
+
+        await contexto.Database.MigrateAsync();
+
+        var abierto = await contexto.Servicios.AsNoTracking().SingleAsync(s => s.DuracionMinutos == null);
+        Assert.Equal(new DateTime(2026, 3, 10), abierto.Fecha);
+    }
+
+    [FactConSqlServer]
+    public async Task UnServicioPosteriorAl2030_SePuedeGuardar()
+    {
+        await using var bd = await SqlServerReal.Crear();
+        await using var contexto = bd.Contexto();
+
+        var id = await new ServicioNegocio(contexto, RelojDePrueba.EnArgentina(2031, 5, 2, 12, 0))
+            .CrearServicioAsync(idLugar: 1, proyeccion: 50);
+
+        Assert.True(id > 0);
     }
 
     [FactConSqlServer]

@@ -70613,12 +70613,14 @@ namespace SCA_MVC.Migrations
 
                     b.HasKey("IdServicio");
 
+                    b.HasIndex("DuracionMinutos")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Servicio_UnSoloActivo")
+                        .HasFilter("[DuracionMinutos] IS NULL");
+
                     b.HasIndex("IdLugar");
 
-                    b.ToTable("Servicios", t =>
-                        {
-                            t.HasCheckConstraint("CK_Servicio_Fecha", "[Fecha] <= '2030-01-01'");
-                        });
+                    b.ToTable("Servicios");
 
                     b.HasData(
                         new

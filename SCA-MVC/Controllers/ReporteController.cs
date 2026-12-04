@@ -35,11 +35,12 @@ namespace SCA_MVC.Controllers
         // GET: Reporte
         public async Task<IActionResult> Index(DateTime? desde, DateTime? hasta, int? idLugar, string tipo = "servicios")
         {
+            // Sin fechas elegidas, los últimos 30 días contando hoy
+            var hoy = _reloj.Hoy();
             var model = new ReporteViewModel
             {
-                // Ajustado a febrero 2026 para coincidir con los datos del Seed
-                FechaDesde  = desde   ?? new DateTime(2026, 2, 1),
-                FechaHasta  = hasta   ?? new DateTime(2026, 2, 28),
+                FechaDesde  = desde   ?? hoy.AddDays(-29),
+                FechaHasta  = hasta   ?? hoy,
                 IdLugar     = idLugar,
                 TipoReporte = tipo
             };

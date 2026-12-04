@@ -46,20 +46,37 @@ namespace SCA_MVC.Services
             };
 
             _context.Servicios.Add(servicio);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Si dos "Iniciar" llegan juntos, los dos pasan el chequeo de la pantalla y el
+                // índice IX_Servicio_UnSoloActivo rechaza al segundo. Si no hay uno activo, el
+                // problema fue otro y tiene que seguir saliendo como error.
+                _context.Entry(servicio).State = EntityState.Detached;
+                if (await _context.Servicios.AnyAsync(s => s.DuracionMinutos == null))
+                    throw new ServicioYaActivoException();
+
+                throw;
+            }
             return servicio.IdServicio;
         }
 
-        public async Task FinalizarServicioAsync(int idServicio, int totalComensales, int totalInvitados, int? duracionMinutos)
+        // false si no hay nada que finalizar: el servicio no existe o ya estaba cerrado. Una
+        // pantalla que quedó abierta no puede pisar los datos de un servicio terminado.
+        public async Task<bool> FinalizarServicioAsync(int idServicio, int totalComensales, int totalInvitados, int? duracionMinutos)
         {
             var servicio = await _context.Servicios.FindAsync(idServicio);
-            if (servicio != null)
-            {
-                servicio.TotalComensales = totalComensales;
-                servicio.TotalInvitados = totalInvitados;
-                servicio.DuracionMinutos = duracionMinutos;
-                await _context.SaveChangesAsync();
-            }
+            if (servicio == null || servicio.DuracionMinutos != null)
+                return false;
+
+            servicio.TotalComensales = totalComensales;
+            servicio.TotalInvitados = totalInvitados;
+            servicio.DuracionMinutos = duracionMinutos;
+            await _context.SaveChangesAsync();
+            return true;
         }
 
         public async Task<int> FinalizarPendientesAsync()

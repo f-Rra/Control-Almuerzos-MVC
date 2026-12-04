@@ -36,7 +36,7 @@ erDiagram
     SERVICIO {
         int IdServicio PK
         int IdLugar FK
-        datetime2 Fecha "CHECK hasta 2030"
+        datetime2 Fecha
         datetime2 HoraInicio "nulo"
         int Proyeccion "nulo"
         int DuracionMinutos "nulo mientras está activo"
@@ -86,7 +86,7 @@ erDiagram
 | Índice único `(IdEmpleado, IdServicio)`, ignorando los nulos | `REGISTRO` | Un empleado no almuerza dos veces en el mismo servicio; los invitados (empleado nulo) no chocan entre sí |
 | Índice único `IdCredencial` | `EMPLEADO` | Una credencial RFID, un empleado |
 | Índice único `ApiKeyHash` | `LECTOR` | No puede haber dos lectores con la misma clave |
-| `CHECK (Fecha <= '2030-01-01')` | `SERVICIO` | Evita errores de tipeo absurdos |
+| Índice único `DuracionMinutos`, solo sobre los nulos | `SERVICIO` | Un solo servicio activo (sin duración) a la vez |
 | Claves foráneas con `ON DELETE RESTRICT` | Todas | La base no deja borrar algo que tiene historial |
 | `ON DELETE SET NULL` | `REGISTRO.IdEmpleado` | Si se eliminara un empleado, sus asistencias no se pierden |
 | Trigger `TR_ValidarRegistroUnico` (`INSTEAD OF INSERT`) | `REGISTRO` | Rechaza un registro repetido. Está en `SQL/Procedimientos_Vistas_Triggers.sql`, no en las migraciones; EF Core solo lo declara con `HasTrigger` |

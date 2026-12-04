@@ -81,7 +81,6 @@ public class ApiRegistrosTests
     {
         using var app = new AppFactory();
         var (cliente, _) = await ClienteDeLectorAsync(app, idLugar: 2);
-        await IniciarServicioAsync(app, idLugar: 1);                    // el del Comedor, que no es el suyo
         var delQuincho = await IniciarServicioAsync(app, idLugar: 2);
 
         var respuesta = await LeerAsync(cliente, "RF001");
@@ -91,6 +90,19 @@ public class ApiRegistrosTests
         var registro = await alcance.ServiceProvider.GetRequiredService<ApplicationDbContext>()
             .Registros.SingleAsync(r => r.IdEmpleado == 1 && r.IdServicio == delQuincho);
         Assert.Equal(2, registro.IdLugar);
+    }
+
+    [Fact]
+    public async Task UnLectorDelQuincho_NoRegistraEnElServicioDelComedor()
+    {
+        using var app = new AppFactory();
+        var (cliente, _) = await ClienteDeLectorAsync(app, idLugar: 2);
+        await IniciarServicioAsync(app, idLugar: 1);                    // el del Comedor, que no es el suyo
+
+        var respuesta = await LeerAsync(cliente, "RF001");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
+        Assert.Equal(0, await ContarRegistrosAsync(app));
     }
 
     // ───────────── 401: quién sos ─────────────

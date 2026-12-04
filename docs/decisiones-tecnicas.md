@@ -40,11 +40,11 @@ La tabla de registros tiene un trigger en SQL Server, y EF Core lo sabe (`HasTri
 
 ## Tests
 
-103 tests de xUnit en `SCA-MVC.Tests`:
+113 tests de xUnit en `SCA-MVC.Tests`:
 
 - **Lógica de negocio** sobre una base SQLite en memoria, nueva para cada test. SQLite cumple los índices únicos y las claves foráneas, así que las reglas se prueban contra una base de verdad y no contra una simulación.
 - **Integración**: levantan la aplicación entera y le mandan pedidos HTTP. Cubren la protección CSRF, los permisos por rol, la gestión de usuarios, las páginas de error, la API de lectores y su documentación Swagger.
-- **SQL Server de verdad.** SQLite no tiene los triggers de SQL Server ni resuelve dos pedidos simultáneos igual, así que cuatro tests corren contra un SQL Server real, con una base nueva por test: las migraciones aplican desde cero, el `INSERT` directo funciona con un trigger activo, el índice único filtrado deja pasar a los invitados y diez lecturas simultáneas de la misma credencial registran una sola vez. Se activan con la variable `SCA_TEST_SQLSERVER`; sin ella se saltean.
+- **SQL Server de verdad.** SQLite no tiene los triggers de SQL Server ni resuelve dos pedidos simultáneos igual, así que siete tests corren contra un SQL Server real, con una base nueva por test: las migraciones aplican desde cero, el `INSERT` directo funciona con un trigger activo, el índice único filtrado deja pasar a los invitados diez lecturas simultáneas de la misma credencial registran una sola vez, diez «Iniciar» simultáneos crean un solo servicio, la migración que lo garantiza se aplica sobre una base con dos servicios abiertos y se pueden guardar servicios posteriores a 2030. Se activan con la variable `SCA_TEST_SQLSERVER`; sin ella se saltean.
 - **Un reloj falso** para simular horarios, por ejemplo las 23:30 de Argentina cuando en UTC ya es el día siguiente.
 
 El [CI](../.github/workflows/ci.yml) compila y corre todo en cada push y en cada pull request, con un SQL Server 2022 levantado para los tests que lo necesitan.
@@ -54,6 +54,10 @@ El [CI](../.github/workflows/ci.yml) compila y corre todo en cada push y en cada
 Desactivar es bloquear la cuenta sin borrarla, pero el bloqueo solo frena el próximo ingreso. Por eso además se cambia el sello de seguridad del usuario, y ese sello se revisa en cada pedido (`ValidationInterval = TimeSpan.Zero`, por defecto son 30 minutos): quien ya estaba adentro queda afuera en el pedido siguiente. Lo mismo pasa al cambiarle la contraseña.
 
 Nadie puede desactivarse a sí mismo ni cambiar su propio rol, así que siempre queda un administrador. Y como Identity no lanza excepciones cuando rechaza un cambio, cada resultado se revisa antes de anunciar que se guardó.
+
+## Un solo servicio activo
+
+La pantalla, el registro manual, el lector y el cierre automático trabajan sobre *el* servicio activo, así que hay uno solo a la vez. La pantalla lo revisa antes de crear, pero dos «Iniciar» simultáneos pasan ese chequeo: quien decide es un índice único sobre `DuracionMinutos` filtrado a los nulos, que en SQL Server deja entrar uno solo. Un servicio ya finalizado tampoco se puede volver a finalizar, para que una pestaña vieja no pise sus datos.
 
 ## Un tope de pedidos por lector
 
