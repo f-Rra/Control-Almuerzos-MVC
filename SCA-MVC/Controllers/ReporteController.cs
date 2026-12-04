@@ -20,9 +20,11 @@ namespace SCA_MVC.Controllers
         private readonly IServicioNegocio _servicioNegocio;
         private readonly IEmailService _emailService;
         private readonly TimeProvider _reloj;
+        private readonly ILogger<ReporteController> _log;
 
-        public ReporteController(IReporteNegocio reporteNegocio, ILugarNegocio lugarNegocio, IServicioNegocio servicioNegocio, IEmailService emailService, TimeProvider reloj)
+        public ReporteController(IReporteNegocio reporteNegocio, ILugarNegocio lugarNegocio, IServicioNegocio servicioNegocio, IEmailService emailService, TimeProvider reloj, ILogger<ReporteController> log)
         {
+            _log = log;
             _reporteNegocio = reporteNegocio;
             _lugarNegocio = lugarNegocio;
             _servicioNegocio = servicioNegocio;
@@ -464,7 +466,9 @@ namespace SCA_MVC.Controllers
             }
             catch (Exception ex)
             {
-                TempData.MostrarError($"No se pudo enviar el reporte: {ex.Message}", "Error de envío");
+                // El detalle (servidor de correo, cuenta, motivo) va al log y no a la pantalla
+                _log.LogError(ex, "No se pudo enviar un reporte por email");
+                TempData.MostrarError("No se pudo enviar el reporte. Probá de nuevo en un rato.", "Error de envío");
             }
 
             return RedirectToAction(nameof(Index), new { desde, hasta, idLugar, tipo });

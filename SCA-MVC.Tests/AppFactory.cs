@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SCA_MVC.Data;
 using SCA_MVC.Models;
+using SCA_MVC.Services;
 
 namespace SCA_MVC.Tests;
 
@@ -32,6 +33,9 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     // (la app se levanta con el primero). Sin valor, rige el de la aplicación real.
     public int? PedidosPorMinuto { get; init; }
 
+    // Para probar qué pasa cuando el correo falla, sin un servidor de correo
+    public IEmailService? Correo { get; init; }
+
     public AppFactory()
     {
         _conexion.Open();
@@ -51,6 +55,12 @@ public sealed class AppFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
             services.AddDbContext<ApplicationDbContext>(opciones => opciones.UseSqlite(_conexion));
+
+            if (Correo is not null)
+            {
+                services.RemoveAll<IEmailService>();
+                services.AddScoped(_ => Correo);
+            }
 
             // Las tablas tienen que existir antes de que arranque la aplicación, porque
             // Program.cs siembra los roles y el administrador apenas arranca

@@ -120,12 +120,15 @@ namespace SCA_MVC.Controllers
             return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
         }
 
+        // La página para las respuestas de error sin contenido: una dirección que no existe, un
+        // registro que no está, un formulario vencido. El código de estado ya viene puesto.
         [AllowAnonymous]
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public new IActionResult NotFound()
+        public IActionResult Estado(int id)
         {
-            Response.StatusCode = 404;
-            return View();
+            return id == StatusCodes.Status404NotFound
+                ? View("NotFound")
+                : View("Error", new ErrorViewModel { Codigo = id });
         }
 
         #endregion

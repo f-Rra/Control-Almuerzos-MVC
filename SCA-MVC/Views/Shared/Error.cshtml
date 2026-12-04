@@ -134,12 +134,23 @@
 <body>
     <div class="err-card">
         <div class="err-icon"><i class="bi bi-exclamation-triangle-fill"></i></div>
-        <div class="err-code">500</div>
-        <h1 class="err-title">Error inesperado</h1>
-        <p class="err-desc">
-            Ocurrió un error interno en el servidor.<br />
-            El equipo técnico fue notificado automáticamente.
-        </p>
+        <div class="err-code">@(Model?.Codigo ?? 500)</div>
+        @if ((Model?.Codigo ?? 500) >= 500)
+        {
+            <h1 class="err-title">Error inesperado</h1>
+            <p class="err-desc">
+                Ocurrió un error interno en el servidor.<br />
+                Quedó registrado para revisarlo.
+            </p>
+        }
+        else
+        {
+            <h1 class="err-title">No se pudo completar la operación</h1>
+            <p class="err-desc">
+                La pantalla puede haber quedado abierta mucho tiempo.<br />
+                Volvé al inicio y probá de nuevo.
+            </p>
+        }
 
         @if (Model?.ShowRequestId == true)
         {

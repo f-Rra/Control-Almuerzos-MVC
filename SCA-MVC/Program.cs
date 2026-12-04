@@ -47,6 +47,13 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, AppUserClaimsPrincipalFactory>();
 
+// La sesión se renueva con el uso, así que en cada pedido se revisa que el sello de seguridad
+// del usuario siga siendo el mismo (por defecto Identity lo revisa cada 30 minutos). El sello
+// cambia cuando se lo desactiva o se le cambia la contraseña: quien ya estaba adentro queda
+// afuera en el pedido siguiente.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+    options.ValidationInterval = TimeSpan.Zero);
+
 // Segundo esquema de autenticación, para los lectores RFID que llaman a la API con su clave.
 // Se suma sin cambiar el esquema por defecto: las pantallas siguen usando la cookie de Identity.
 builder.Services.AddAuthentication()
@@ -150,6 +157,10 @@ if (!app.Environment.IsDevelopment())
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
+
+// Las respuestas de error sin contenido (404, 400…) se muestran con una página de la aplicación
+// en vez de una hoja en blanco. Conserva el código de estado original.
+app.UseStatusCodePagesWithReExecute("/Home/Estado/{0}");
 
 app.UseHttpsRedirection();
 app.UseRouting();

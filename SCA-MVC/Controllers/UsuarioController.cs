@@ -14,13 +14,16 @@ namespace SCA_MVC.Controllers
 
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly SignInManager<ApplicationUser> _signInManager;
 
         public UsuarioController(
             UserManager<ApplicationUser> userManager,
-            RoleManager<IdentityRole> roleManager)
+            RoleManager<IdentityRole> roleManager,
+            SignInManager<ApplicationUser> signInManager)
         {
             _userManager = userManager;
             _roleManager = roleManager;
+            _signInManager = signInManager;
         }
 
         #endregion
@@ -110,6 +113,9 @@ namespace SCA_MVC.Controllers
             if (string.IsNullOrWhiteSpace(model.NuevaContrasena))
                 ModelState.AddModelError("UsuarioActual.NuevaContrasena", "La contraseña es obligatoria al crear un usuario.");
 
+            if (!string.IsNullOrEmpty(model.Rol) && !await _roleManager.RoleExistsAsync(model.Rol))
+                ModelState.AddModelError("UsuarioActual.Rol", "Elegí un rol válido.");
+
             // Ignorar propiedades del ViewModel que no vienen del formulario
             ModelState.Remove(nameof(vm.Usuarios));
             ModelState.Remove(nameof(vm.RolesDisponibles));
@@ -170,36 +176,52 @@ namespace SCA_MVC.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            try
+            // Todo lo que puede rechazar el cambio se revisa antes de guardar nada
+            var rechazo = await MotivoParaRechazarAsync(user, model);
+            if (rechazo != null)
+                return VolverConError(rechazo, user.Id);
+
+            user.NombreUsuario = model.NombreUsuario;
+            user.Nombre        = model.Nombre;
+            user.Apellido      = model.Apellido;
+            user.Email         = model.Email;
+            user.UserName      = model.Email;
+
+            // Identity no lanza excepciones cuando rechaza algo (un email repetido, por ejemplo):
+            // lo dice en el resultado, y si no se mira, la pantalla anuncia un cambio que no ocurrió
+            var guardado = await _userManager.UpdateAsync(user);
+            if (!guardado.Succeeded)
+                return VolverConError(Describir(guardado), user.Id);
+
+            // Resetear contraseña solo si se ingresó una nueva
+            if (!string.IsNullOrWhiteSpace(model.NuevaContrasena))
             {
-                user.NombreUsuario = model.NombreUsuario;
-                user.Nombre        = model.Nombre;
-                user.Apellido      = model.Apellido;
-                user.Email         = model.Email;
-                user.UserName      = model.Email;
-                await _userManager.UpdateAsync(user);
-
-                // Actualizar rol: quitar los actuales y asignar el nuevo
-                var rolesActuales = await _userManager.GetRolesAsync(user);
-                await _userManager.RemoveFromRolesAsync(user, rolesActuales);
-                if (!string.IsNullOrEmpty(model.Rol))
-                    await _userManager.AddToRoleAsync(user, model.Rol);
-
-                // Resetear contraseña solo si se ingresó una nueva
-                if (!string.IsNullOrWhiteSpace(model.NuevaContrasena))
-                {
-                    var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-                    await _userManager.ResetPasswordAsync(user, token, model.NuevaContrasena);
-                }
-
-                TempData.MostrarExito($"Usuario '{model.NombreUsuario}' actualizado correctamente.", "¡Guardado!");
-                return RedirectToAction(nameof(Index), new { idUsuario = user.Id });
+                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                var cambio = await _userManager.ResetPasswordAsync(user, token, model.NuevaContrasena);
+                if (!cambio.Succeeded)
+                    return VolverConError(Describir(cambio), user.Id);
             }
-            catch
+
+            // El rol se toca solo si cambió
+            var rolesActuales = await _userManager.GetRolesAsync(user);
+            if (!rolesActuales.SequenceEqual(new[] { model.Rol }))
             {
-                TempData.MostrarError("Ocurrió un error al actualizar el usuario.", "Error");
-                return RedirectToAction(nameof(Index), new { idUsuario = model.Id });
+                var quitado = await _userManager.RemoveFromRolesAsync(user, rolesActuales);
+                if (!quitado.Succeeded)
+                    return VolverConError(Describir(quitado), user.Id);
+
+                var asignado = await _userManager.AddToRoleAsync(user, model.Rol);
+                if (!asignado.Succeeded)
+                    return VolverConError(Describir(asignado), user.Id);
             }
+
+            // Si el administrador cambió su propia contraseña, su sesión se renueva: si no,
+            // quedaría afuera en el pedido siguiente, como cualquier otra sesión abierta
+            if (user.Id == _userManager.GetUserId(User))
+                await _signInManager.RefreshSignInAsync(user);
+
+            TempData.MostrarExito($"Usuario '{model.NombreUsuario}' actualizado correctamente.", "¡Guardado!");
+            return RedirectToAction(nameof(Index), new { idUsuario = user.Id });
         }
 
         // POST: Usuario/Delete
@@ -216,6 +238,13 @@ namespace SCA_MVC.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
+            // Quien está operando no se puede desactivar: así siempre queda un administrador
+            if (user.Id == _userManager.GetUserId(User))
+            {
+                TempData.MostrarError("No podés desactivar tu propio usuario.", "Error");
+                return RedirectToAction(nameof(Index), new { idUsuario });
+            }
+
             try
             {
                 bool activo = !user.LockoutEnd.HasValue || user.LockoutEnd <= DateTimeOffset.UtcNow;
@@ -224,6 +253,9 @@ namespace SCA_MVC.Controllers
                 {
                     await _userManager.SetLockoutEnabledAsync(user, true);
                     await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+                    // El bloqueo solo frena el próximo ingreso. Cambiar el sello de seguridad
+                    // cierra además las sesiones que tenga abiertas
+                    await _userManager.UpdateSecurityStampAsync(user);
                     TempData.MostrarAdvertencia($"Usuario '{user.NombreUsuario}' desactivado.", "Desactivado");
                 }
                 else
@@ -247,8 +279,36 @@ namespace SCA_MVC.Controllers
 
         #region Métodos Privados de Soporte
 
-        private bool UsuarioExiste(string id) =>
-            _userManager.Users.Any(u => u.Id == id);
+        // Lo que impide guardar una edición, o null si se puede
+        private async Task<string?> MotivoParaRechazarAsync(ApplicationUser user, UsuarioFormViewModel model)
+        {
+            if (!await _roleManager.RoleExistsAsync(model.Rol))
+                return "Elegí un rol válido.";
+
+            if (user.Id == _userManager.GetUserId(User) && !await _userManager.IsInRoleAsync(user, model.Rol))
+                return "No podés cambiar tu propio rol.";
+
+            if (!string.IsNullOrWhiteSpace(model.NuevaContrasena))
+            {
+                foreach (var validador in _userManager.PasswordValidators)
+                {
+                    var resultado = await validador.ValidateAsync(_userManager, user, model.NuevaContrasena);
+                    if (!resultado.Succeeded)
+                        return Describir(resultado);
+                }
+            }
+
+            return null;
+        }
+
+        private static string Describir(IdentityResult resultado) =>
+            string.Join(" ", resultado.Errors.Select(e => e.Description));
+
+        private IActionResult VolverConError(string mensaje, string idUsuario)
+        {
+            TempData.MostrarError(mensaje, "No se guardó");
+            return RedirectToAction(nameof(Index), new { idUsuario });
+        }
 
         // Reconstruye el ViewModel completo para volver a mostrar el Index con errores de validación.
         private async Task<IActionResult> RebuildAndReturn(UsuarioFormViewModel model, string? seleccionadoId)

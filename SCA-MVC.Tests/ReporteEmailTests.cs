@@ -36,6 +36,25 @@ public class ReporteEmailTests
         Assert.Contains("AccessDenied", respuesta.Headers.Location!.ToString());
     }
 
+    private sealed class CorreoQueFalla : SCA_MVC.Services.IEmailService
+    {
+        public Task EnviarReporteAsync(string destinatario, string asunto, string cuerpoHtml, byte[] adjuntoPdf, string nombreArchivo) =>
+            throw new InvalidOperationException("535 clave rechazada para cuenta-interna@servidor");
+    }
+
+    [Fact]
+    public async Task SiElCorreoFalla_LaPantallaNoMuestraElDetalleDelServidor()
+    {
+        using var app = new AppFactory { Correo = new CorreoQueFalla() };
+        var admin = await app.ClienteConSesionAsync();
+
+        var respuesta = await EnviarAsync(admin, "otra-persona@ejemplo.com");
+        var pantalla = WebUtility.HtmlDecode(await admin.GetStringAsync(respuesta.Headers.Location));
+
+        Assert.Contains("No se pudo enviar el reporte", pantalla);
+        Assert.DoesNotContain("cuenta-interna", pantalla);
+    }
+
     [Fact]
     public async Task ElAdmin_VeElBotonParaEnviarPorEmail()
     {
